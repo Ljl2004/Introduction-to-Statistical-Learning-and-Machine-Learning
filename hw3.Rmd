@@ -1,0 +1,129 @@
+---
+title: "hw3"
+author: "陆靖磊 22300680221"
+date: "2024-11-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+E1.1
+
+```{r}
+# 设置参数
+beta_true <- c(0.5, 1.2, -1)
+N_values <- c(200, 500, 800, 1000)
+
+# 循环生成不同N值的数据
+for (N in N_values) {
+  X <- matrix(rnorm(N * 3), ncol = 3)
+  X[, 1] <- 1  # 添加截距项
+  y <- rbinom(N, 1, plogis(X %*% beta_true))
+  
+  # 计算对数似然函数的二阶偏导数
+  Hessian <- function(beta, X, y) {
+    p <- plogis(X %*% beta)
+    H <- matrix(0, ncol = length(beta), nrow = length(beta))
+    
+    for (i in 1:nrow(X)) {
+      xi <- as.matrix(X[i, ])
+      pi <- p[i]
+      H <- H + (-xi %*% t(xi) * pi * (1 - pi))
+    }
+    
+    return(H / nrow(X))
+  }
+  
+  # 使用Newton-Raphson算法进行迭代
+  beta_old <- rep(0, length(beta_true))  # 初始化参数
+  max_iter <- 200
+  tol <- 1e-5
+  
+  for (iter in 1:max_iter) {
+    grad <- t(X) %*% (y - plogis(X %*% beta_old)) / nrow(X)
+    H <- Hessian(beta_old, X, y)
+    beta_new <- beta_old - solve(H) %*% grad
+    
+    if (max(abs(beta_new - beta_old)) < tol) {
+      break
+    }
+    beta_old <- beta_new
+  }
+  
+  # 输出结果
+  cat("对于N =", N, "的结果是:\n")
+  print(beta_new)
+}
+```
+
+可以看出随着N的增大，结果不断向（0.5，1.2，-1）不断接近
+
+```{r}
+# 绘制箱线图
+par(mfrow = c(2, 2))
+for (N in N_values) {
+  boxplot((beta_new - beta_true)[, 1], main = paste("N =", N), 
+          ylab = expression(hat(beta)[j] - beta[j]))
+}
+```
+
+E1.2 ![E1.2](C:/Users/13611/Desktop/大三上/统计与机器学习/4/E1.2.jpg)
+
+E2
+```{r}
+# 加载必要的包
+library(readxl)
+library(ggplot2)
+library(pROC)
+
+#(1)
+# 读入训练数据
+train_data <- read_excel("C:/Users/13611/Desktop/大三上/统计与机器学习/3/sampledata.xlsx")
+# 读入测试数据
+test_data <- read_excel("C:/Users/13611/Desktop/大三上/统计与机器学习/3/preddata.xlsx")
+
+#(2)
+par(mfrow=c(2,4))
+boxplot(train_data$churn,main="Churn")
+boxplot(train_data$tenure,main="Tenure")
+boxplot(train_data$expense,main="Expense")
+boxplot(train_data$degree,main="Degree")
+boxplot(train_data$tightness,main="Tightness")
+boxplot(train_data$entropy,main="Entropy")
+boxplot(train_data$chgdegree,main="ChangeinDegree")
+boxplot(train_data$chgexpense,main="ChangeinExpense")
+
+(3)
+# 获取自变量名
+variables <- names(train_data)[2:8]
+# 标准化自变量
+train_data_scaled <- train_data
+train_data_scaled[variables] <- scale(train_data[variables])
+# 标准化测试数据
+test_data_scaled <- test_data
+test_data_scaled[variables] <- scale(test_data[variables])
+# 建立逻辑回归模型
+model <- glm(churn ~ ., data = train_data_scaled, family = binomial())
+summary(model)
+
+(4)
+# 预测训练集流失概率
+train_probs <- predict(model, train_data_scaled, type = "response")
+# 预测测试集流失概率
+test_probs <- predict(model, test_data_scaled, type = "response")
+
+(5)
+# 绘制训练集ROC曲线并计算AUC
+roc_train <- roc(train_data$churn, train_probs)
+plot(roc_train, main = "ROC Curve for Training Set")
+auc_train <- auc(roc_train)
+print(paste("AUC for Training Set:", auc_train))
+# 绘制测试集ROC曲线并计算AUC
+roc_test <- roc(test_data$churn, test_probs)
+plot(roc_test, main = "ROC Curve for Test Set")
+auc_test <- auc(roc_test)
+print(paste("AUC for Test Set:", auc_test))
+```
+

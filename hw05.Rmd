@@ -1,0 +1,101 @@
+---
+title: "hw05"
+author: "陆靖磊 22300680221"
+date: "2024-11-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+1 ![1](1.jpg) 2 ![2](2.jpg) 3 ![3](3.jpg) 4 ![4(1)](4(1).jpg) ![4(2)&4(3)](4(2)&4(3).jpg)
+
+5(1) 读入数据
+
+```{r}
+data <- read.csv("C:/Users/13611/Desktop/simudata.csv",header = TRUE)
+```
+
+具体的变量含义见作业附录
+
+5(2)
+
+```{r}
+library(ggplot2)
+# 绘制借贷情况（creded）的箱线图
+ggplot(data, aes(x = factor(black), y = creded, fill = factor(black))) +
+  geom_boxplot() +
+  labs(title = "借贷情况与违约情况的对比",
+       x = "违约情况",
+       y = "借贷情况") +
+  scale_x_discrete(labels = c("非违约", "违约")) +  
+  theme_minimal() +
+  theme(legend.position = "none")  # 不显示图例
+```
+
+```{r}
+# 绘制所有行为最大值（maxpay）的箱线图
+ggplot(data, aes(x = factor(black), y = maxpay, fill = factor(black))) +
+  geom_boxplot() +
+  labs(title = "所有行为最大值与违约情况的对比",
+       x = "违约情况",
+       y = "所有行为最大值") +
+  scale_x_discrete(labels = c("非违约", "违约")) +  
+  theme_minimal() +
+  theme(legend.position = "none")  # 不显示图例
+```
+
+从两组箱型图中可以看出，非违约组的借贷情况要好于违约组，而且其行为最大值要低于违约组。从因果关系上来看，结果是合理的。因为非违约组信用好更借到钱，而违约组因为借款金额较大容易导致还不上钱。
+
+5(3)
+
+```{r}
+library(rpart)
+library(caTools)
+library(pROC)
+library(caret)
+
+set.seed(2024)
+# 按照37开划分训练集和测试集
+split <- sample.split(data$black, SplitRatio = 0.7)
+train_data <- subset(data, split == TRUE)
+test_data <- subset(data, split == FALSE)
+
+# 训练决策树模型
+model <- rpart(black ~ creded	+ debitF	+ meanpay	+ billnum	+ debitM	+ zhongxingM	+ sidaM	+ xindaiR	+ cardnum	+ xindaiF	+ maxpay	+ zhuanzhangF	+ gongjiaoF	+ zhuanzhangR	+ age	+ gongjiaoR	+ sidaF	+ sidaR	+ zhongxingF	+ zhongxingR	+ xiaofeiF	+ jinkaF	+ zhuanzhangM	+ gongjiaoM	+ youxiM	+ xindaiS, data = train_data, method = "class")
+
+# 预测概率
+pred_probs <- predict(model, test_data, type = "prob")[, 2]
+
+# 绘制ROC曲线和AUC
+roc_curve <- roc(test_data$black, pred_probs)
+plot(roc_curve, main = "ROC 曲线")
+print(auc(roc_curve))
+
+# 预测类别
+pred_class <- ifelse(pred_probs > 0.5, 1, 0)
+
+# 计算混淆矩阵
+conf_matrix <- confusionMatrix(as.factor(pred_class), as.factor(test_data$black))
+print(conf_matrix)
+```
+
+由ROC曲线的结果可知，AUC值为0.6316。 计算混淆矩阵的结果可以看出，所有预测的准确率为68.67%。灵敏度为86.43%，能较好地检测出违约客户；特异度为33.21%，较低，容易将未违约的客户预测为违约，会导致假阳性的情况发生；阳性预测值为72.1%，能较好地预测出违约客户；阴性预测值为55.05%，偏低，不能很好地预测出非违约客户。
+
+5(4)
+
+```{r}
+library(rpart.plot)
+# 绘制决策树
+# 绘制决策树，并调整图表和文字大小
+rpart.plot(model, 
+           type = 4,             # 显示详细的树结构
+           extra = 104,          # 显示每个节点的额外信息
+           fallen.leaves = TRUE, # 使叶子节点下沉，更紧凑的布局
+           main = "决策树模型",  
+           cex = 0.5,            # 控制节点和文本的大小
+           branch = 1)           # 控制分支的宽度
+```
+
+从决策树的指标可以看出，每个叶节点中实际上都包含了两种类型的数据，而且预测的数量远少于实际包含的数量。这一现象与之前第（3）问的混淆矩阵结果相呼应，表明模型难以准确预测大量违约的客户。这正是该模型的一个主要不足之处。

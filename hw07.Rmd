@@ -1,0 +1,107 @@
+---
+title: "hw07"
+author: "陆靖磊 22300680221"
+date: "2024-12-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+1![1](C:/Users/13611/Desktop/ac00060ce2b979a43b4eaa22028b0a2.jpg) 2![2](C:/Users/13611/Desktop/a35c49412488322411792d46f63ec82.jpg) 3![3](C:/Users/13611/Desktop/14fb23ba04efa3e9ea915d7761cb031.jpg)
+
+4(1)
+
+```{r}
+library(readxl)
+nba_data <- read_excel("C:/Users/13611/Desktop/NBA.xlsx")
+
+head(nba_data)
+```
+
+4(2)
+
+```{r}
+library(readxl)
+str(nba_data)
+
+#去掉第一列非数值型数据
+nba_data_numeric <- nba_data[, -1]
+
+#PCA
+pca_result <- prcomp(nba_data_numeric, scale = TRUE)
+
+#查看PCA结果
+summary(pca_result)
+
+#查看每个主成分的载荷
+pca_result$rotation
+
+#绘制碎石图
+screeplot(pca_result, type = "lines", main = "Scree Plot")
+
+# 提取每位球员的主成分得分
+scores <- pca_result$x
+head(scores)
+```
+
+主成分分析： 第一主成分（PC1）能够解释数据中64.26%的方差，其与球员出场次数、上场时间、投篮命中数、投篮尝试次数、罚球命中及尝试次数、篮板、助攻、抢断、犯规以及职业生涯总得分等因素密切相关。 第二主成分（PC2）涵盖了9.80%的方差，主要关联于三分球命中率、三分球命中及尝试次数、罚球命中率及其次数、篮板和盖帽数等特征。 第三主成分（PC3）解释了6.72%的方差，侧重于投篮命中率、罚球命中率和罚球相关次数。 第四主成分（PC4）则解释了4.81%的方差，重点在于罚球命中率和盖帽。 第五主成分（PC5）贡献了3.71%的方差，主要由投篮命中率和盖帽数决定。
+
+在总共18个主成分中，前五个（PC1至PC5）累积解释了大部分的数据结构，之后的其他成分在碎石图中下降较小，影响不大。通过评估球员在这几个关键主成分上的得分，我们可以更细致地对比不同球员之间的差异。此外，特征负载反映了各特征对相应主成分的重要性程度，有助于揭示哪些因素对于理解球员表现最为关键。借助这样的分析框架，我们能更深入地洞察球员的表现特点，并做出更有见地的比较和分析。
+
+4(3)
+
+```{r}
+#获取每个球员的主成分得分
+scores <- pca_result$x
+head(scores)
+
+#选择前三位球员
+scores[1:3, ]
+
+#选择前两个主成分
+scores_selected <- scores[, 1:2]  # 假设选择前两个主成分
+
+#查看前 3 位球员的得分
+head(scores_selected, 3)
+```
+
+选择分析勒布朗-詹姆斯:詹姆斯在主成分PC1和PC2上的得分较高，这说明了他在出场数、上场总时间、命中次数、出手次数、罚球命中次数、罚球出手次数、篮板数、助攻次数、抢断次数、犯规次数、生涯总得分等指标上表现突出。然而，他在PC3上的得分较低，表明他在投篮率和罚球率等特征上的表现相对平庸。
+
+4(4)
+```{r}
+library(dplyr)
+library(ggplot2)
+pca_result <- prcomp(nba_data[, -1], scale. = TRUE)
+
+# 提取前3个主成分的得分
+scores <- as.data.frame(pca_result$x[, 1:3])
+
+# 使用前3个主成分进行聚类
+kmeans_result <- kmeans(scores, centers = 3)
+
+# 查看每个球员的聚类标签
+kmeans_result$cluster
+
+# 将聚类标签与球员姓名关联
+clustered_players <- cbind(nba_data$球员, kmeans_result$cluster)
+colnames(clustered_players) <- c("球员", "聚类标签")
+head(clustered_players)
+
+# 将聚类结果转换为数据框
+clustered_players_df <- as.data.frame(clustered_players)
+clustered_players_df$聚类标签 <- as.factor(clustered_players_df$聚类标签)
+
+# 将主成分得分添加到聚类结果数据框中
+clustered_players_df <- cbind(clustered_players_df, scores)
+table(clustered_players_df$聚类标签)
+
+# 可视化聚类结果
+ggplot(clustered_players_df, aes(x = PC1, y = PC2, color = 聚类标签)) +
+  geom_point() +
+  labs(title = "K-means 聚类结果", x = "PC1", y = "PC2") +
+  theme_minimal()
+```
+
+将所有球员分为三类，970 个球员被分配到聚类1，66 个球员被分配到聚类2，412 个球员被分配到聚类3。不同聚类的球员有着不同的特点，同一聚类内部相似性较高。

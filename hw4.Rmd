@@ -1,0 +1,171 @@
+---
+title: "hw4"
+author: "陆靖磊 22300680221"
+date: "2024-11-04"
+output:
+  html_document:
+    css: styles.css
+encoding: "UTF-8"
+---
+
+1.  
+
+    ![1](C:/Users/13611/Desktop/1.jpg)
+
+2.  
+
+    ![2](C:/Users/13611/Desktop/2.jpg)
+
+3.(1)
+
+```{r}
+library(readr)
+data <- read.csv("C:/Users/13611/Desktop/catalogs.csv",header = TRUE)
+str(data)
+
+```
+
+画二级分类是 “粮油调味” 的数据的饼状图：
+
+```{r}
+filtered_data <- subset(data, second == '粮油调味')
+ library(ggplot2)
+ ggplot(filtered_data, aes(x = "", fill = third)) +
+ geom_bar(width = 1) +
+ coord_polar(theta = "y") +
+ labs(title = " 二级分类“粮油调味”下的各三级分类分布情况") +
+ theme_void()
+```
+
+从饼状图中可以看出，调味品的占比最大，几乎接近50%，而有机食品的占比最小。其余四种粮油调味的产品数量比较接近。
+
+(2) 
+
+```{r}
+library(jiebaR)
+library(wordcloud)
+library(RColorBrewer)
+library(dplyr)
+library(magrittr)
+
+# 初始化分词器
+initialize_cutter <- function() {
+  cutter <- worker()
+  return(cutter)
+}
+
+# 分词函数
+cut_text <- function(texts, cutter) {
+  sapply(texts, function(x) paste(cutter[x], collapse = " "))
+}
+
+# 计算词频函数
+calculate_word_freq <- function(texts) {
+  texts %>% 
+    strsplit(" ") %>% 
+    unlist() %>% 
+    table() %>% 
+    as.data.frame() %>% 
+    setNames(c("词", "频数"))
+}
+
+# 设置随机种子
+set.seed(123)
+
+# 主流程
+cutter <- initialize_cutter()
+data$cutting_results <- cut_text(data$name, cutter)
+data_target <- subset(data, second == '粮油调味')
+word_freq_df <- calculate_word_freq(data_target$cutting_results)
+
+# 将频数转换为数值类型
+word_freq_df$频数 <- as.numeric(as.character(word_freq_df$频数))
+
+# 生成词云图
+wordcloud(
+  words = word_freq_df$词,
+  freq = word_freq_df$频数,
+  min.freq = 1, # 最小频数
+  max.words = 200, # 最大词数
+  random.order = FALSE, # 按频率排序
+  random.color = FALSE, # 根据频数分配字体颜色
+  rot.per = 0 # 词的旋转比例
+)
+```
+
+从结果可以看出，分词中频数最高的是“g”。这表明在进行下一步分析之前，我们需要对数据进行预处理，具体来说，就是去除频数最高和频数最低的词，以确保后续回归分析的准确性和有效性。
+
+(3) 
+
+```{r}
+library(dplyr)
+library(tm)
+
+# 初始化分词器（假设 cutter 已经定义）
+# cutter <- worker()
+
+# 计算词频
+calculate_word_freq <- function(texts) {
+  texts %>%
+    strsplit(" ") %>%
+    unlist() %>%
+    table() %>%
+    as.data.frame() %>%
+    setNames(c("词", "频数"))
+}
+
+# 筛选词频
+filter_words_by_freq <- function(word_freq_df, min_freq, max_freq) {
+  word_freq_df %>%
+    filter(频数 >= min_freq & 频数 <= max_freq) %>%
+    pull(词) %>%
+    as.character()
+}
+
+# 创建文档词频矩阵
+create_dtm <- function(texts, dictionary) {
+  corpus <- Corpus(VectorSource(texts))
+  dtm <- DocumentTermMatrix(corpus, control = list(dictionary = dictionary))
+  as.data.frame(as.matrix(dtm))
+}
+
+# 主流程
+data_target <- subset(data, second == '粮油调味')
+
+# 计算词频
+word_freq_df <- calculate_word_freq(data_target$cutting_results)
+
+# 设置频率阈值
+min_freq <- 250
+max_freq <- 3000
+
+# 筛选词
+filtered_words <- filter_words_by_freq(word_freq_df, min_freq, max_freq)
+
+# 创建文档词频矩阵
+dtm_matrix <- create_dtm(data_target$cutting_results, filtered_words)
+
+# 查看结果
+head(dtm_matrix)
+```
+
+```{r}
+# 添加三级分类作为因变量
+dtm_matrix$third <- data_target$third
+# 划分数据集
+set.seed(123) # 设置随机种子
+train_indices <- sample(1:nrow(dtm_matrix), size = 0.7 * nrow(dtm_matrix))
+train_set <- dtm_matrix[train_indices, ]
+test_set <- dtm_matrix[-train_indices, ]
+```
+
+```{r}
+library(e1071) # 朴素贝叶斯分类器
+# 建立朴素贝叶斯分类器
+model <- naiveBayes(third ~ ., data = train_set)
+# 进行预测
+predictions <- predict(model, test_set)
+# 计算准确率
+accuracy <- sum(predictions == test_set$third) / nrow(test_set)
+print(accuracy)
+```
